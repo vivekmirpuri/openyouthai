@@ -1,0 +1,20 @@
+YoüthAI
+Copyright 2024-2026 SIC4Change
+
+The source code is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Everything that is not source code (documentation, texts and images) is licensed under
+Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+Credit it as "YoüthAI, by SIC4Change".
+
+The Flutter app in app/ started from the "Starter Architecture Demo for Flutter & Firebase"
+by Andrea Bizzotto, used under the MIT licence (see app/LICENSE.md).
+
+The names "YoüthAI", "SIC4Change" and "Ayuda en Acción", and their logos, are not covered by
+either licence. If you run your own instance, use your own name and branding.
+
+Third-party services and packages keep their own terms. In particular:
+- Syncfusion Flutter packages (charts) are commercial software with a free community licence
+  for eligible organisations. Check that you qualify or replace them.
+- The InfoJobs API is private and contractual; no access is granted by this project.

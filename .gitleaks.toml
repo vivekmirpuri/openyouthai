@@ -1,0 +1,10 @@
+# gitleaks configuration: default rules, plus the placeholders this repository ships.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders and test fixtures"
+# Checked against the whole line, so the download token of a public Storage file can be told apart.
+regexTarget = "line"
+regexes = ['''YOUR_[A-Z_]+''', '''ci-placeholder''', '''build-check''', '''alt=media&token=''']
+paths = ['''(^|/)package-lock\.json$''', '''(^|/)pubspec\.lock$''', '''(^|/)Podfile\.lock$''']

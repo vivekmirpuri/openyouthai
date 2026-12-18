@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Clients only touch their own avatar (app: users/{uid}, admin panel: users/{uid}/{file})
+// and admins read the QR codes. Everything else is written by Cloud Functions, which
+// bypass these rules. Download URLs with a token keep working without a read rule.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+          && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+    }
+    function imagenPropia(uid) {
+      return request.auth != null && request.auth.uid == uid
+          && request.resource.size < 5 * 1024 * 1024
+          && request.resource.contentType.matches('image/.*');
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if imagenPropia(uid);
+    }
+    match /users/{uid}/{file} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if imagenPropia(uid);
+    }
+    match /qrCodes/{file} {
+      allow read: if isAdmin();
+    }
+  }
+}

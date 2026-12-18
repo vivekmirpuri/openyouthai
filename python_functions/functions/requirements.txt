@@ -1,0 +1,9 @@
+firebase-functions
+firebase-admin
+trulens
+trulens-providers-openai
+openai
+flask
+notebook
+ipykernel
+jupyterlab

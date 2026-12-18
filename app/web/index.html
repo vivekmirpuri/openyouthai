@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="YoüthAI — orientación vocacional para jóvenes.">
+  <meta name="theme-color" content="#FFFFFF">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- Barra de estado opaca: con black-translucent + viewport-fit=cover Flutter
+       web desplaza el hit-test en la PWA instalada de iOS (los botones no responden) -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="YoüthAI">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png" />
+
+  <title>YoüthAI</title>
+  <link rel="manifest" href="manifest.json">
+
+  <script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="d1b2538a-783d-4fdb-99fd-5a8f42621648"
+    type="text/javascript" async></script>
+
+  <!-- QR library -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.3.1/dist/jsQR.min.js" defer></script>
+
+  <!-- PWA install prompt bridge (consumed by lib/ui/components/install_banner.dart) -->
+  <script>
+    var deferredInstallPrompt = null;
+    function yaiSetInstallReady(ready) {
+      if (ready) {
+        document.documentElement.setAttribute('data-install-ready', '1');
+        window.dispatchEvent(new Event('yai-install-ready'));
+      } else {
+        document.documentElement.removeAttribute('data-install-ready');
+        window.dispatchEvent(new Event('yai-install-gone'));
+      }
+    }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      yaiSetInstallReady(true);
+    });
+    window.addEventListener('yai-install', function () {
+      var p = deferredInstallPrompt;
+      if (!p) { yaiSetInstallReady(false); return; }
+      deferredInstallPrompt = null;
+      p.prompt();
+      p.userChoice.finally(function () {
+        // Si el usuario rechaza, Chrome puede volver a disparar
+        // beforeinstallprompt mas tarde (re-arma el CTA); hasta entonces oculto.
+        if (!deferredInstallPrompt) yaiSetInstallReady(false);
+      });
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredInstallPrompt = null;
+      yaiSetInstallReady(false);
+      window.dispatchEvent(new Event('yai-installed'));
+    });
+  </script>
+</head>
+
+<body>
+  <div id="cookie-declaration-container" style="display: none;">
+    <script id="CookieDeclaration" src="https://consent.cookiebot.com/d1b2538a-783d-4fdb-99fd-5a8f42621648/cd.js"
+      type="text/javascript" async></script>
+  </div>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+
+</html>

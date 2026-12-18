@@ -1,0 +1,8 @@
+{
+  "projects": {},
+  "targets": {
+    "your-firebase-project-id": {
+      "hosting": { "admin": ["your-admin-hosting-site"] }
+    }
+  }
+}

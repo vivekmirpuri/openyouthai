@@ -1,0 +1,39 @@
+· Parámetros que hay que tener en cuenta al añadir cliente para lanzar el scraping
+
+    - name (String):                        Nombre del cliente
+    - web (String):                         URL a scrapear (si es cliente de redirect, el parámetro web se convertirá en metadataLink en Pinecone)
+    - description (String):                 Descripción
+    - redirect(Boolean):                    True si es una web a redirigir
+    - blackList (Array String):             Todos los subdominios específicos del cliente donde no queremos que se meta a scrapear
+    - includeList (Array String):           Todos los subdominios específicos del cliente que queremos scrapear aunque no coincida exactamente con la raíz
+    - metadataUse (String):                 Metadato de USO (Separar por comas)
+    - metadataGeographicScope(String):      Metadato de ÁMBITO APLICACIÓN (Separar por comas)
+    - metadataRegion(String):               Metadato de CCAA (Separar por comas)
+    - metadataProvince(String):             Metadato de Provincia (Separar por comas)
+    - metadataMunicipality(String):         Metadato de Municipio (Separar por comas)
+    - metadataUserProfile(String):          Metadato de PERFIL DE USO (Separar por comas)
+
+
+
+· Especificidades de cada cliente:
+
+    · CEMIT:
+
+        - Añadirle al page.goto() el parámetro waitUntil: 'networkidle'
+        - En el playwrightChromium.launch() cambiar a headless: false y los args a 
+            args: [
+                '--no-sandbox',
+                '--disable-blink-features=AutomationControlled',
+                '--disable-dev-shm-usage'
+            ]
+        - En vez de hacer browser.newPage() primero creamos el siguiente context y luego hacemos context.newPage()
+            const context = await browser.newContext({ 
+                ignoreHTTPSErrors: true,
+                bypassCSP: true, // Ignorar políticas de seguridad del contenido
+                userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+            });
+
+
+
+
+

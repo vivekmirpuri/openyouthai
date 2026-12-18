@@ -1,0 +1,25 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Web (dev) - chrome",
+            "request": "launch",
+            "type": "dart",
+            "deviceId": "chrome",
+            "program": "lib/main_dev.dart",
+            "args": [
+                "--dart-define=WEB_FLAVOR=dev"
+            ]
+        },
+        {
+            "name": "Web (prod) - chrome",
+            "request": "launch",
+            "type": "dart",
+            "deviceId": "chrome",
+            "program": "lib/main_prod.dart",
+            "args": [
+                "--dart-define=WEB_FLAVOR=prod"
+            ]
+        }
+    ]
+}

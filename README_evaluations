@@ -1,0 +1,27 @@
+Procedimiento para realizar evaluaciones:
+
+1. Crear datasets de preguntas sintéticas:
+   - Abrir el cuaderno "Evaluation questions YouthAi" alojado en My Drive > Colab Notebooks de la cuenta sic4change@gmail.com. Ejecutar en orden e ir completando cada paso tal y como está indicado. 
+     Consideraciones a tener en cuenta:
+      - INSTALL: Cuando se abre el cuaderno hay que instalar todas las librerías necesarias y luego reiniciar sesión, aceptando el pop-up que aparece. IMPORTANTE: EL POP-UP SALE ANTES DE TIEMPO. HAY QUE ASEGURARSE DE QUE TODAS LAS CELDAS DENTRO DE INSTALL HAN TERMINADO DE EJECUTARSE ANTES DE REINICIAR LA SESIÓN o si no, no funcionará.
+      - PERMISOS: Tener cuidado de aceptar los pop up de permisos para que el cuaderno pueda acceder tanto a Firestore, como al Storage y a Google Drive. Para el acceso a OpenAI, el cuaderno tiene asociada en la sección "Secrets" una api key de OpenAi que puede ser modificada.
+      - SELECTOR DE CLIENTES: Seleccionar el cliente (website) del que se desea generar las preguntas, y asignarlo a la variable "clientId".
+      - RANDOM FILES SELECTION AND PROCESSING: Para generar las preguntas se seleccionan al azar 10 archivos del cliente seleccionado (o el máximo de archivos si contiene menos de 10), y después estos se dividen en trozos de 2000 caracteres, con un overlap de 200. Estos parámetros se pueden modificar en la función load_and_prepare_docs, en el apartado de Imports.
+      - Nº PREGUNTAS: De todos los trozos generados se seleccionan 20 trozos al azar, y se genera una pregunta por trozo (o el máximo si hay menos de 20 trozos). Se puede elegir el número de preguntas que se quiere generar en la función generate_questions ("N_GENERATIONS"), en el apartado de Imports.
+      - CRITIQUE AGENTS: Tras generar las preguntas, se vuelve a llamar a OpenAi para que puntúe si son buenas o malas en función de 3 criterios (groundedness, relevance y stand_alone). Se puede elegir los valores que se usarán de límite de cada criterio para decidir si una pregunta es buena o no, en la función generate_questions.
+      - OUTPUT: El archivo final contendrá las preguntas que hayan pasado el filtro, en formato csv. Posteriorment este archivo se guarda en Google Drive (Questions Datasets) y se sube al Storage, con nombre = {clientiD}_{date}.
+
+2. Realizar evaluación:
+  - Al subir el archivo de preguntas a la carpeta evaluations del Storage, se desencadena la cloud function que genera las métricas de evaluación, y que se guardan en Firestore en la colección evaluations. 
+
+3. Extraer métricas:
+   - Abrir el cuaderno "Evaluation metrics" alojado en My Drive > Colab Notebooks de la cuenta sic4change@gmail.com. Ejecutar en orden e ir completando cada paso tal y como está indicado:
+      1. Ejecutar imports
+      2. Autenticarse para dar permiso al notebook a Firebase
+      3. Crear el dataframe (tabla) de las métricas extraídas de la colección evaluations (crear aquí los filtros deseados para el análisis)
+      4. Visualizar las métricas con la función graph_metrics
+
+4. Registrar la evaluación y comparar:
+   - Acceder al archivo de Google Sheets "Evaluaciones RAG" (...Desarrollo\YouthAi\Evaluacion y RAG\Evaluaciones internas). 
+   - Cumplimentar los datos de la evaluación que se haya llevado a cabo y comparar con versiones anteriores.
+  

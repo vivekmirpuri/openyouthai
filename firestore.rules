@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Lo que no aparece aquí no se lee ni se escribe desde la app ni el panel
+    // (mail, files, evaluations, unresolvedQueries, emailVerificationClicks...):
+    // Cloud Functions y los scripts usan el Admin SDK, que no pasa por estas reglas.
+    // Pruebas: firestore-tests/.
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // El rol vive en users/{uid}.role, como comprueba el login del panel; no
+    // hay custom claims. Cuesta una lectura, así que va siempre al final.
+    function myRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '');
+    }
+
+    function isAdmin() {
+      return signedIn() && myRole() == 'Admin';
+    }
+
+    function isOrientador() {
+      return signedIn() && myRole() == 'Orientador';
+    }
+
+    // ---- USERS ----
+
+    // Sin rol: sin campo, null (así lo crea onUserCreated) o ''.
+    function rolVacio(data) {
+      return data.get('role', '') in [null, ''];
+    }
+
+    // Alta de orientador/a: solo con la cuenta Microsoft de Ayuda en Acción.
+    function esCuentaAeA() {
+      return request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+          && request.auth.token.get('email', '').lower().matches('.*@ayudaenaccion[.]org');
+    }
+
+    // Nadie cambia su propio rol, salvo de vacío a Joven, o a Orientador con
+    // cuenta AeA. Los orientadores de antes conservan el suyo.
+    function rolPermitido(antes) {
+      let nuevo = request.resource.data.get('role', '');
+      return nuevo == antes.get('role', '')
+          || (rolVacio(antes) && nuevo in [null, '', 'Joven'])
+          || (nuevo == 'Orientador' && esCuentaAeA());
+    }
+
+    // El estado de la cuenta ('Pendiente', 'Activo', 'Suspended') lo cambian
+    // funciones y el panel: es la única barrera de suspensión. El equipo
+    // (proyecto, centroIds, municipioId) se cambia en Mi perfil con las
+    // garantías del alta: el/la joven, porque el nuevo equipo tiene que
+    // aceptarle; el/la orientador/a, solo con su cuenta de Ayuda en Acción.
+    // Los orientadores de antes sin esa cuenta, solo desde el panel.
+    // User.toMap() reescribe el estado igual ('' si no había).
+    function camposPropiosPermitidos(antes) {
+      let nuevo = request.resource.data;
+      return nuevo.get('status', '') == antes.get('status', '')
+          // Sin rol: el alta (el orientador/a, con cuenta AeA en rolPermitido).
+          && (rolVacio(antes)
+              || (nuevo.get('proyecto', '') == antes.get('proyecto', '')
+                  && nuevo.get('centroIds', []) == antes.get('centroIds', [])
+                  && nuevo.get('municipioId', '') == antes.get('municipioId', ''))
+              || antes.get('role', '') == 'Joven'
+              || (antes.get('role', '') == 'Orientador' && esCuentaAeA()));
+    }
+
+    match /users/{userId} {
+      // Además de la persona y el panel: el joven ve a los orientadores para
+      // elegir con quién compartir, y el orientador abre al joven por su QR,
+      // su enlace o su código.
+      allow get: if isOwner(userId)
+                 || (signedIn() && resource.data.role == 'Orientador')
+                 || isOrientador()
+                 || isAdmin();
+      // Consultas: where role == 'Orientador', el código del joven
+      // (where idHash == ... limit 1) y el panel.
+      allow list: if (signedIn() && resource.data.role == 'Orientador')
+                  || (isOrientador() && request.query.limit <= 1)
+                  || isAdmin();
+      // onUserCreated ya no pisa un doc que exista: quien se adelanta a crearlo
+      // no puede hacerlo con la cuenta ya activa.
+      allow create: if (isOwner(userId) && rolPermitido({})
+                        && request.resource.data.get('status', 'Pendiente') == 'Pendiente')
+                    || isAdmin();
+      allow update: if (isOwner(userId) && rolPermitido(resource.data)
+                        && camposPropiosPermitidos(resource.data))
+                    || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Mis oportunidades: de la persona dueña. Su equipo de orientación, con la
+    // vinculación activa, lee las que le envió y, si el joven lo permite
+    // (equipoVeOportunidades), todas. Consultas del equipo: la colección
+    // entera con permiso; sin él, where('enviadaPorEquipo', '==', true).
+    match /users/{userId}/opportunities/{opportunityId} {
+      allow read, write: if isOwner(userId);
+      allow read: if equipoActivoDe(userId)
+                  && (resource.data.enviadaPorEquipo == true || jovenComparte(userId));
+    }
+
+    // Notas de seguimiento (OS10): privadas de quien las escribe.
+    match /users/{userId}/notas/{notaId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+                            && request.resource.data.participanteId is string
+                            && request.resource.data.participanteId.size() > 0
+                            && request.resource.data.participanteId.size() <= 128
+                            && request.resource.data.texto is string
+                            && request.resource.data.texto.size() >= 1
+                            && request.resource.data.texto.size() <= 2000;
+    }
+
+    // Histórico de cambios de lugar y fecha de nacimiento.
+    match /usersProfileUpdate/{updateId} {
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // ---- EQUIPO DE ORIENTACIÓN (Figma OS01–OS13) ----
+    // El equipo de un ámbito (proyectos/{p}/ambitos/{a}): orientadores de ese
+    // proyecto con ese centro (impulsa_centros) o municipio
+    // (impulsa_empleo_joven) en su perfil, como ambitosDelOrientador en
+    // functions/orientacion.js. Las vinculaciones y los envíos los escriben
+    // funciones (sincronizarParticipante, compartirOportunidad).
+    function esDelEquipo(proyecto, ambitoId) {
+      return signedIn()
+          && enSuAmbito(get(/databases/$(database)/documents/users/$(request.auth.uid)).data, proyecto, ambitoId);
+    }
+
+    function enSuAmbito(perfil, proyecto, ambitoId) {
+      return perfil.get('role', '') == 'Orientador'
+          && perfil.get('proyecto', '') == proyecto
+          && ((proyecto == 'impulsa_centros' && ambitoId in perfil.get('centroIds', []))
+              || (proyecto == 'impulsa_empleo_joven' && perfil.get('municipioId', '') == ambitoId));
+    }
+
+    // Quien llama es del equipo del joven y su vinculación está activa.
+    function equipoActivoDe(jovenId) {
+      let joven = get(/databases/$(database)/documents/users/$(jovenId)).data;
+      return (joven.get('proyecto', '') == 'impulsa_centros'
+              && vinculacionActiva('impulsa_centros', joven.get('centroIds', [''])[0], jovenId))
+          || (joven.get('proyecto', '') == 'impulsa_empleo_joven'
+              && vinculacionActiva('impulsa_empleo_joven', joven.get('municipioId', ''), jovenId));
+    }
+
+    function vinculacionActiva(proyecto, ambitoId, jovenId) {
+      return esDelEquipo(proyecto, ambitoId)
+          && get(/databases/$(database)/documents/proyectos/$(proyecto)/ambitos/$(ambitoId)/participantes/$(jovenId)).data.get('estado', '') == 'activa';
+    }
+
+    function jovenComparte(jovenId) {
+      return get(/databases/$(database)/documents/users/$(jovenId)).data.get('equipoVeOportunidades', false) == true;
+    }
+
+    // Validar, rechazar, desactivar o reactivar: solo el estado y quién/cuándo.
+    function cambioDeVinculacion() {
+      let de = resource.data.get('estado', '');
+      let a = request.resource.data.get('estado', '');
+      let cambios = request.resource.data.diff(resource.data).affectedKeys();
+      return cambios.hasOnly(['estado', 'estadoEl', 'estadoPor', 'estadoPorNombre', 'vinculadaDesde'])
+          && ((de == 'pendiente' && a in ['activa', 'rechazada'])
+              || (de == 'activa' && a == 'desactivada')
+              || (de in ['desactivada', 'rechazada'] && a == 'activa'))
+          && request.resource.data.estadoEl == request.time
+          && request.resource.data.estadoPor == request.auth.uid
+          && request.resource.data.estadoPorNombre is string
+          && request.resource.data.estadoPorNombre.size() <= 200
+          && (a == 'activa'
+              ? request.resource.data.vinculadaDesde == request.time
+              : !cambios.hasAny(['vinculadaDesde']));
+    }
+
+    // Consultas del equipo: la colección entera o where('estado', '==', ...).
+    match /proyectos/{proyecto}/ambitos/{ambitoId}/participantes/{jovenId} {
+      allow get: if isOwner(jovenId) || esDelEquipo(proyecto, ambitoId) || isAdmin();
+      allow list: if esDelEquipo(proyecto, ambitoId) || isAdmin();
+      allow update: if esDelEquipo(proyecto, ambitoId) && cambioDeVinculacion();
+    }
+
+    // Lo enviado por el equipo. «Quitar del registro»: solo quien lo envió.
+    match /proyectos/{proyecto}/ambitos/{ambitoId}/envios/{envioId} {
+      allow read: if esDelEquipo(proyecto, ambitoId);
+      allow delete: if signedIn() && resource.data.enviadaPor == request.auth.uid;
+    }
+
+    // ---- CHATS ----
+    // Cada chat es de quien lo crea (userId): el joven, o el orientador/a en
+    // sus chats sobre un joven (studentId). Las respuestas las añaden funciones.
+    match /chats/{chatId} {
+      allow read: if (signedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && resource.data.userId == request.auth.uid
+                    && request.resource.data.userId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // ---- SOLO PANEL ----
+    match /clients/{clientId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /config/{configId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /analyticsFirebase/{docId} {
+      allow read: if isAdmin();
+    }
+
+    // ---- CONTACTO Y CORREO ----
+    match /contacts/{contactId} {
+      // Buzón de contacto y Soporte Técnico (E001): también usuarios sin
+      // sesión (landing, login, registro). Solo creación, con campos
+      // esperados y tamaños acotados.
+      allow create: if request.resource.data.keys().hasOnly(['email', 'name', 'surname', 'message', 'category', 'originPage', 'createdAt'])
+                    && request.resource.data.email is string && request.resource.data.email.size() > 0 && request.resource.data.email.size() <= 320
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 200
+                    && (!('surname' in request.resource.data) || (request.resource.data.surname is string && request.resource.data.surname.size() <= 200))
+                    && request.resource.data.message is string && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 5000
+                    && (!('category' in request.resource.data) || (request.resource.data.category is string && request.resource.data.category.size() <= 100))
+                    && (!('originPage' in request.resource.data) || (request.resource.data.originPage is string && request.resource.data.originPage.size() <= 100));
+    }
+
+    // «Compartir con orientador/a»: el correo lo envía una función.
+    match /mailRequests/{requestId} {
+      allow create: if signedIn() && request.resource.data.requesterId == request.auth.uid;
+    }
+
+    // ---- CATÁLOGOS ----
+    // Los lee cualquier sesión y solo los cambia el panel (hoy se cargan con
+    // los scripts de app/tool, que usan el Admin SDK).
+    function catalogos() {
+      return [
+        'communities', 'educationLevel', 'identifications', 'interests',
+        'interestsCategories', 'opportunities', 'vocacionalCards',
+        'vocacionalCategories', 'formacion_titulos', 'formacion_centros',
+        'formacion_oferta', 'proyectos', 'centros', 'municipios'
+      ];
+    }
+
+    match /{catalogo}/{docId} {
+      allow read: if signedIn() && catalogo in catalogos();
+      allow write: if catalogo in catalogos() && isAdmin();
+    }
+  }
+}

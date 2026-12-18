@@ -1,0 +1,52 @@
+# ============================
+# Node / Next.js / Firebase Ignore Rules
+# ============================
+
+# Dependencies
+node_modules/
+functions/node_modules/
+
+# Next.js build output
+.next/
+out/
+dist/
+.next/cache/
+**/.next/
+**/.vercel/
+
+# Firebase build directories
+.firebase/
+.firebase/*
+
+# Firebase Hosting cache
+.firebaserc
+firebase-debug.log
+firebase-debug.*.log
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Misc
+coverage/
+next-env.d.ts
+*.tsbuildinfo

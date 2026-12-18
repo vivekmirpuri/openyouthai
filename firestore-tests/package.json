@@ -1,0 +1,12 @@
+{
+  "name": "firestore-tests",
+  "private": true,
+  "description": "Pruebas de firestore.rules contra el emulador de Firestore (necesita Java 25+ y firebase-tools)",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore,storage --project demo-youthai 'node --test'"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0"
+  }
+}
